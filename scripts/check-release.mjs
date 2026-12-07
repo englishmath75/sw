@@ -7,6 +7,7 @@ const run=JSON.parse(execFileSync('gh',['api','repos/'+release.repository+'/acti
 const validations={'.github/workflows/sw-v2-validation.yml':'work/sw-v2-unified-20261106','.github/workflows/sw-integrated-validation.yml':'work/sw-integrated-20261107','.github/workflows/sw-membership-validation.yml':'work/sw-membership-codes-20261109'};
 validations['.github/workflows/sw-library-validation.yml']='work/sw-library-resume-20261109';
 validations['.github/workflows/sw-pandas-intro-validation.yml']='work/pandas-first-lesson-20261111';
+validations['.github/workflows/sw-webapp-validation.yml']='work/sw-webapp-studio-20261207';
 const libraryFix=run.path==='.github/workflows/sw-library-validation.yml';
 if(validations[run.path]!==run.head_branch||run.conclusion!=='success')throw Error('Pinned source lacks successful SW validation');
 if(libraryFix||['.github/workflows/sw-integrated-validation.yml','.github/workflows/sw-membership-validation.yml'].includes(run.path)){
@@ -38,6 +39,19 @@ if(run.path==='.github/workflows/sw-pandas-intro-validation.yml'){
  const diff=JSON.parse(execFileSync('gh',['api','repos/'+release.repository+'/compare/'+baseline+'...'+release.source_sha],{encoding:'utf8'}));
  if(diff.status!=='ahead'||diff.total_commits>30||!diff.files?.length||diff.files.some(f=>!allowed.has(f.filename)||!['added','modified'].includes(f.status)))throw Error('Series lesson release changed files outside its reviewed content scope');
  console.log('Series lesson only: security rules and authentication source are unchanged from the validated production baseline');
+}
+// The studio uses Google/Firebase membership reads and a separate version store.
+// Validate only the changes from the previously released course and preserve its rules receipt.
+if(run.path==='.github/workflows/sw-webapp-validation.yml'){
+ const baseline='746bdcb3f9b923ce0b50f895488f8317694003cb';
+ const prior=JSON.parse(execFileSync('gh',['api','repos/'+release.repository+'/actions/runs/42941501112'],{encoding:'utf8'}));
+ if(prior.head_sha!==baseline||prior.conclusion!=='success'||prior.path!=='.github/workflows/sw-pandas-intro-validation.yml')throw Error('Previous course validation is unavailable');
+ if(release.mode!=='integrated'||release.rules_approval_status!=='APPROVED_BY_USER_AND_APPLIED'||release.rules_approval_record!=='release-approval-membership-20261109.json')throw Error('Existing applied school rules receipt required');
+ const proof=JSON.parse(await readFile(release.rules_approval_record,'utf8'));
+ if(proof.project!=='englishmath-python-classroom'||proof.applied!==true||!proof.applied_at||proof.rules_sha256!==release.rules_sha256||release.rules_sha256!=='3ee949532fb4fe7cb9b740dfd37b2a1dc696c6bb383e7adc9c9a280b8b72a6bf')throw Error('School security rules receipt differs');
+ const files=new Set(['.github/workflows/sw-webapp-validation.yml','scripts/build-sw-site.mjs','sw/package.json','sw/package-lock.json','sw/shell.html','sw/src/app.js','sw/src/registry.js','sw/src/styles.css','sw/src/webapp/preview.js','sw/src/webapp/runtime.js','sw/src/webapp/studio.js','sw/tests/webapp-browser.mjs']);
+ const diff=JSON.parse(execFileSync('gh',['api','repos/'+release.repository+'/compare/'+baseline+'...'+release.source_sha],{encoding:'utf8'}));
+ if(diff.status!=='ahead'||!diff.files?.length||diff.total_commits>30||diff.files.some(f=>!files.has(f.filename)||!['added','modified'].includes(f.status)))throw Error('Studio source exceeds the verified classroom change set');
 }
 if(release.mode==='integrated'&&run.head_sha!==release.source_sha)throw Error('Validation SHA differs from source pin');
 if(release.mode==='baseline'){
