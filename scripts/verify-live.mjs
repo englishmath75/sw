@@ -5,6 +5,8 @@ import path from 'node:path';
 const require=createRequire(path.resolve('package.json'));
 const {chromium,expect}=require('@playwright/test');
 const expected=process.env.SOURCE_SHA;if(!/^[a-f0-9]{40}$/.test(expected||''))throw Error('Exact source SHA required');
+const studioRelease='05168e6a9539e4c33228c4a35c21816615e318f3';
+const seriesWith32Examples=new Set(['eab21e2d6586369edb0e53caf3353f04efbf7403','746bdcb3f9b923ce0b50f895488f8317694003cb',studioRelease]);
 const origin=process.env.SW_VERIFY_ORIGIN||'https://sw.englishmath.kr',dir=path.resolve(process.env.VERIFICATION_DIR||'verification');await mkdir(dir,{recursive:true});
 const b=await chromium.launch({headless:true,args:['--no-sandbox']});
 const c=await b.newContext({viewport:{width:1440,height:1000},locale:'ko-KR'}),p=await c.newPage(),errors=[];
@@ -16,10 +18,10 @@ try{
  await p.goto(origin+'/?page=home');await expect(p.locator('#sw-classroom-frame')).toBeVisible();await expect(p.locator('#sw-user')).toHaveText('로그인 전');
  await expect(p.locator('.classroom-unit')).toHaveText('고2 | 소프트웨어와 생활');assert.equal(await p.locator('.classroom-unit').evaluate(x=>getComputedStyle(x).fontSize),'16px');await p.screenshot({path:path.join(dir,'sw-home-desktop.png')});
  await p.locator('[data-route="lesson"]').click();const lesson=p.frameLocator('#sw-classroom-frame');
- if(['09de344cf895209adb1c48ec37d99cebf65aab27','e7edf318d696f1ec6875eaa68037f151271805d3','e80fe5c464fbf7e5901792a5459de58a2f314b2a','eab21e2d6586369edb0e53caf3353f04efbf7403','746bdcb3f9b923ce0b50f895488f8317694003cb'].includes(expected)){
+ if(seriesWith32Examples.has(expected)||['09de344cf895209adb1c48ec37d99cebf65aab27','e7edf318d696f1ec6875eaa68037f151271805d3','e80fe5c464fbf7e5901792a5459de58a2f314b2a'].includes(expected)){
   await expect(lesson.locator('.lesson-course')).toContainText('1차시 · 판다스 첫 수업 · Series');
   await expect(p.locator('[data-route="pandas-intro"]')).toHaveCount(0);
-  await expect(lesson.locator('.example')).toHaveCount(['eab21e2d6586369edb0e53caf3353f04efbf7403','746bdcb3f9b923ce0b50f895488f8317694003cb'].includes(expected)?32:29);
+  await expect(lesson.locator('.example')).toHaveCount(seriesWith32Examples.has(expected)?32:29);
   await lesson.getByRole('link',{name:/2차시 ·/}).click();await p.waitForURL('**/?page=lesson&lesson=2');
   await expect(lesson.locator('#heroTitle')).toContainText('2차시');
   await lesson.locator('#lessonPicker').evaluate(el=>el.open=true);await lesson.locator('[data-lesson="0"]').click();
@@ -45,6 +47,17 @@ try{
   await p.goto(origin+'/?page=exercise&exercise=sw3-2026-g2-swx0125');await expect(p.locator('.cm-content')).toBeVisible();
   const catalog=JSON.parse(await (await import('node:fs/promises')).readFile('sw/exercises.json','utf8'));await edit(catalog.find(e=>e.sourceId==='SWX0125').teacherCode+'\n# 운영 실행 확인\n');
   await p.getByRole('button',{name:'전체 실행',exact:true}).click();await done();await expect(p.locator('canvas')).toBeVisible();await p.getByRole('button',{name:'마지막 프레임',exact:true}).click();await expect(p.getByLabel('작품 프레임')).toHaveValue('89');await p.screenshot({path:path.join(dir,'sw-artwork-production.png')});proof.checks.push('edited Python artwork executes and displays 90 recorded frames');
+ }
+ if(expected===studioRelease){
+  await p.locator('[data-route="webapp"]').click();
+  await expect(p.getByRole('heading',{name:'나만의 웹앱 만들기'})).toBeVisible();
+  await p.getByRole('button',{name:'예시 실행'}).click();
+  await p.getByRole('button',{name:'1회 더하기'}).click();
+  await expect(p.getByText('1회',{exact:true})).toBeVisible();
+  await p.screenshot({path:path.join(dir,'sw-webapp-production.png')});
+  await p.goto(origin+'/?page=teacher');
+  await expect(p.getByText('담당 교사 권한이 필요합니다.',{exact:true})).toBeVisible();
+  proof.checks.push('live student studio, isolated counter, and teacher access gate');
  }
  await p.locator('[data-route="avatar"]').click();const frame=p.frameLocator('#sw-classroom-frame');await expect(frame.locator('#animals button')).toHaveCount(8);assert.equal(await frame.locator('#camera').evaluate(v=>v.srcObject===null),true);await p.screenshot({path:path.join(dir,'sw-avatar-desktop.png')});proof.checks.push('pink avatar menu; eight animals; camera inactive');
  await p.setViewportSize({width:390,height:1000});await p.screenshot({path:path.join(dir,'sw-avatar-mobile.png')});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);proof.status='PASS';}
